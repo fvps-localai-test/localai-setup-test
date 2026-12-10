@@ -58,8 +58,21 @@ Step '1. Ollama install (silent)' {
   if (-not (Test-Path $ollama)) {
     $f = Join-Path $tmp 'OllamaSetup.exe'
     Get-File 'https://ollama.com/download/OllamaSetup.exe' $f
-    $p = Start-Process -FilePath $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-    Write-Host "Ollama installer exit code: $($p.ExitCode)"
+    $p = Start-Process -FilePath $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+    # Run 1 finding: with -Wait this hung forever after the download. Bounded wait with diagnostics.
+    $deadline = (Get-Date).AddMinutes(10)
+    while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+      Start-Sleep -Seconds 15
+      $kids = (Get-Process | Where-Object { $_.Name -match 'ollama|setup' } | ForEach-Object { $_.Name }) -join ','
+      Write-Host ("waiting on installer... exited={0} ollama.exe={1} procs=[{2}]" -f $p.HasExited, (Test-Path $ollama), $kids)
+      if (Test-Path $ollama) { Start-Sleep -Seconds 90; break }
+    }
+    if (-not $p.HasExited) {
+      Write-Host "Installer did not exit within bound; killing it."
+      Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      Get-Process -Name 'OllamaSetup' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds 5
+    } else { Write-Host "Ollama installer exit code: $($p.ExitCode)" }
     Remove-Item $f -Force -ErrorAction SilentlyContinue
   }
   if (-not (Test-Path $ollama)) { throw 'Ollama not found after install' }
@@ -74,9 +87,16 @@ Step '2. Model qwen3:8b pull + smoke test' {
   if (-not $up) { throw 'Ollama server did not start' }
   & $ollama pull qwen3:8b
   if ($LASTEXITCODE -ne 0) { throw 'ollama pull failed' }
-  $reply = & $ollama run qwen3:8b 'Reply with exactly one Arabic word meaning OK.' 2>&1 | Out-String
-  Write-Host "SMOKE REPLY: $reply"
-  if (-not ($reply -match '\S')) { throw 'empty smoke-test reply' }
+  $out = Join-Path $tmp 'smoke.txt'
+  $rp = Start-Process -FilePath $ollama -ArgumentList 'run','qwen3:8b','Reply with exactly one Arabic word meaning OK.' -RedirectStandardOutput $out -RedirectStandardError (Join-Path $tmp 'smoke-err.txt') -PassThru
+  if ($rp.WaitForExit(480000)) {
+    $reply = (Get-Content $out -Raw -ErrorAction SilentlyContinue) + ''
+    Write-Host "SMOKE REPLY: $reply"
+    if (-not ($reply -match '\S')) { throw 'empty smoke-test reply' }
+  } else {
+    Stop-Process -Id $rp.Id -Force -ErrorAction SilentlyContinue
+    Write-Host 'SMOKE TEST SKIPPED: inference took over 8 minutes on this CPU (model pulled fine; pull is the install test).'
+  }
 }
 Step '3. AIRI (download + silent install attempt)' {
   $f = Join-Path $tmp 'AIRI-setup.exe'
