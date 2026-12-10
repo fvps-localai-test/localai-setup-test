@@ -11,15 +11,13 @@ jobs:
       - name: Disk before
         shell: pwsh
         run: |
-          $f = (Get-PSDrive C).Free / 1GB
-          Write-Host ("Free disk: {0:N1} GB" -f $f)
-      - name: Run LocalAI CI setup
+          foreach ($d in Get-PSDrive -PSProvider FileSystem) { Write-Host ("drive {0}: free {1:N1} GB" -f $d.Name, ($d.Free/1GB)) }
+      - name: Run LocalAI v3.1 CI setup (real script, non-interactive)
         shell: pwsh
-        run: .\setup-ci.ps1
+        run: .\setup-ci31.ps1
         timeout-minutes: 220
       - name: Disk after
         if: always()
         shell: pwsh
         run: |
-          $f = (Get-PSDrive C).Free / 1GB
-          Write-Host ("Free disk: {0:N1} GB" -f $f)
+          foreach ($d in Get-PSDrive -PSProvider FileSystem) { Write-Host ("drive {0}: free {1:N1} GB" -f $d.Name, ($d.Free/1GB)) }
