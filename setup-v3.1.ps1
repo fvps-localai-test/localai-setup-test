@@ -65,6 +65,7 @@ function Step($name, [scriptblock]$body) {
 function Get-File($url, $out) {
   # Download with a live progress line: percent, MB done / MB total, speed.
   Write-Host "Downloading: $url"
+  Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue   # Windows PowerShell 5.1 needs this
   $client = [System.Net.Http.HttpClient]::new()
   try {
     $resp = $client.GetAsync($url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).Result
@@ -157,6 +158,7 @@ Step '1. Ollama (local model engine)' {
 }
 Step '2. Model qwen3:8b (about 5.2 GB - live progress below)' {
   $ollama = $script:OllamaExe
+  if (-not $ollama) { throw 'Ollama path unknown because step 1 did not finish' }
   # The pull needs the Ollama server; start it and wait for it.
   $up = $false
   for ($i = 0; $i -lt 12 -and -not $up; $i++) {
