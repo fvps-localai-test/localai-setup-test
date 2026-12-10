@@ -1,0 +1,25 @@
+name: localai-setup-test
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 230
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disk before
+        shell: pwsh
+        run: |
+          $f = (Get-PSDrive C).Free / 1GB
+          Write-Host ("Free disk: {0:N1} GB" -f $f)
+      - name: Run LocalAI CI setup
+        shell: pwsh
+        run: .\setup-ci.ps1
+        timeout-minutes: 220
+      - name: Disk after
+        if: always()
+        shell: pwsh
+        run: |
+          $f = (Get-PSDrive C).Free / 1GB
+          Write-Host ("Free disk: {0:N1} GB" -f $f)
